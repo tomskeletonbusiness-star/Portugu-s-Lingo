@@ -42,6 +42,7 @@ export interface OtaCheckResult {
   message: string;
 }
 
+const DEFAULT_GITHUB_REPO = 'tomskeletonbusiness-star/Portugu-s-Lingo';
 const DEFAULT_OTA_CHANNEL = 'latest-ota';
 const AUTO_CHECK_COOLDOWN_MS = 60 * 1000;
 
@@ -49,26 +50,28 @@ let stagedBundleId: string | null = null;
 let stagedVersion: string | null = null;
 let lastAutoCheckMs = 0;
 
-function readEnv(key: string): string {
-  try {
-    const meta = import.meta as unknown as { env?: Record<string, unknown> };
-    const value = meta?.env?.[key];
-    return typeof value === 'string' ? value.trim() : '';
-  } catch {
-    return '';
-  }
-}
-
 export function getConfiguredGitHubRepo(): string {
-  return readEnv('VITE_GITHUB_REPO');
+  const value =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env.VITE_GITHUB_REPO
+      : '';
+  return (typeof value === 'string' && value.trim()) || DEFAULT_GITHUB_REPO;
 }
 
 export function getConfiguredOtaChannel(): string {
-  return readEnv('VITE_OTA_CHANNEL') || DEFAULT_OTA_CHANNEL;
+  const value =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env.VITE_OTA_CHANNEL
+      : '';
+  return (typeof value === 'string' && value.trim()) || DEFAULT_OTA_CHANNEL;
 }
 
 export function getBuiltAppVersion(): string {
-  return readEnv('VITE_APP_VERSION') || CURRENT_APP_VERSION;
+  const value =
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env.VITE_APP_VERSION
+      : '';
+  return (typeof value === 'string' && value.trim()) || CURRENT_APP_VERSION;
 }
 
 export function parseSemverParts(version: string): [number, number, number] | null {

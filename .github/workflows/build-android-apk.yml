@@ -67,6 +67,8 @@ jobs:
         run: |
           npm install --legacy-peer-deps
           npm run build
+          grep -rq "${GITHUB_REPOSITORY}" dist/assets/ || { echo "ERROR: VITE_GITHUB_REPO (${GITHUB_REPOSITORY}) was not baked into dist/assets!"; exit 1; }
+          echo "Verified VITE_GITHUB_REPO baked into dist/assets/"
 
       - name: Install Capacitor + OTA + Native Google Login & create Android project
         run: |
