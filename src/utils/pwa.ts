@@ -1,4 +1,11 @@
 import { CURRENT_APP_VERSION } from '../storage/migrations.ts';
+import {
+  applyStagedNativeOtaUpdate,
+  checkAndStageNativeOtaUpdate,
+  getBuiltAppVersion,
+  hasStagedNativeOtaUpdate,
+  isNativeCapacitorApp,
+} from './otaUpdater.ts';
 
 export type InstallMode = 'standalone' | 'native-prompt' | 'ios-guide' | 'browser-guide';
 
@@ -65,12 +72,13 @@ export function notifyPwaOfflineReady(): void {
   emitState();
 }
 
-export function notifyPwaNeedRefresh(): void {
+export function notifyPwaNeedRefresh(customMessage?: string): void {
   state = {
     ...state,
     updateAvailable: true,
     checking: false,
-    statusMessage: 'Hay una actualización lista para aplicar sin perder tu progreso.',
+    statusMessage:
+      customMessage ?? 'Hay una actualización lista para aplicar sin perder tu progreso.',
   };
   emitState();
 }
@@ -109,10 +117,38 @@ export function subscribePwaUpdateState(cb: (snapshot: PwaUpdateState) => void):
   };
 }
 
-export async function checkForAppUpdateNow(): Promise<{
+export async function checkForAppUpdateNow(options?: {
+  force?: boolean;
+}): Promise<{
   status: 'updated_ready' | 'up_to_date' | 'offline_or_local';
   message: string;
 }> {
+  if (isNativeCapacitorApp()) {
+    state = {
+      ...state,
+      checking: true,
+      statusMessage: 'Buscando novedades para la app...',
+    };
+    emitState();
+
+    const result = await checkAndStageNativeOtaUpdate({ force: options?.force ?? true });
+    const mappedStatus =
+      result.status === 'updated_ready'
+        ? 'updated_ready'
+        : result.status === 'offline_or_local'
+          ? 'offline_or_local'
+          : 'up_to_date';
+    state = {
+      ...state,
+      checking: false,
+      updateAvailable: result.status === 'updated_ready',
+      lastCheckedAt: new Date().toISOString(),
+      statusMessage: result.message,
+    };
+    emitState();
+    return { status: mappedStatus, message: result.message };
+  }
+
   if (
     typeof window !== 'undefined' &&
     (window.location.protocol === 'file:' || Boolean(window.__PORTUGUES_OFFLINE_HTML__))
@@ -149,6 +185,8 @@ export async function checkForAppUpdateNow(): Promise<{
   };
   emitState();
 
+  const effectiveVersion = getBuiltAppVersion();
+
   try {
     if (!swRegistration && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       swRegistration = (await navigator.serviceWorker.getRegistration()) ?? null;
@@ -171,7 +209,7 @@ export async function checkForAppUpdateNow(): Promise<{
       }
     }
 
-    const msg = `Aplicación al día (v${CURRENT_APP_VERSION}). Las novedades se aplican automáticamente cuando haya cambios.`;
+    const msg = `Aplicación al día (v${effectiveVersion}). Las novedades se aplican automáticamente cuando haya cambios.`;
     state = {
       ...state,
       checking: false,
@@ -181,7 +219,7 @@ export async function checkForAppUpdateNow(): Promise<{
     emitState();
     return { status: 'up_to_date', message: msg };
   } catch {
-    const msg = `Comprobación completada (v${CURRENT_APP_VERSION}). Tu progreso permanece intacto.`;
+    const msg = `Comprobación completada (v${effectiveVersion}). Tu progreso permanece intacto.`;
     state = {
       ...state,
       checking: false,
@@ -194,6 +232,10 @@ export async function checkForAppUpdateNow(): Promise<{
 }
 
 export async function applyAvailableUpdateNow(): Promise<void> {
+  if (isNativeCapacitorApp() && hasStagedNativeOtaUpdate()) {
+    const applied = await applyStagedNativeOtaUpdate();
+    if (applied) return;
+  }
   if (swUpdateFn) {
     await swUpdateFn(true);
     return;

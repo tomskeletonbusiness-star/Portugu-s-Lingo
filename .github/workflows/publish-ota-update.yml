@@ -1,0 +1,81 @@
+name: Publish OTA Web Update
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: write
+
+jobs:
+  publish-ota:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository (full history for monotonic version)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Compute app version
+        id: version
+        run: |
+          COMMIT_COUNT=$(git rev-list --count HEAD)
+          APP_VERSION="2.1.${COMMIT_COUNT}"
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "build_number=${COMMIT_COUNT}" >> "$GITHUB_OUTPUT"
+          echo "Computed OTA version: ${APP_VERSION}"
+
+      - name: Install dependencies & build web bundle
+        env:
+          VITE_GITHUB_REPO: ${{ github.repository }}
+          VITE_APP_VERSION: ${{ steps.version.outputs.app_version }}
+          VITE_OTA_CHANNEL: latest-ota
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Package dist.zip & generate OTA manifest
+        id: package
+        env:
+          APP_VERSION: ${{ steps.version.outputs.app_version }}
+          REPO: ${{ github.repository }}
+        run: |
+          (cd dist && zip -rq ../dist.zip .)
+          CHECKSUM=$(sha256sum dist.zip | awk '{print $1}')
+          PUBLISHED_AT=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          ZIP_URL="https://github.com/${REPO}/releases/download/latest-ota/dist.zip"
+
+          cat > ota-manifest.json <<EOF
+          {
+            "version": "${APP_VERSION}",
+            "url": "${ZIP_URL}",
+            "checksum": "${CHECKSUM}",
+            "publishedAt": "${PUBLISHED_AT}"
+          }
+          EOF
+
+          echo "SHA256=${CHECKSUM}"
+          cat ota-manifest.json
+
+      - name: Publish latest-ota GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-ota
+          name: "OTA v${{ steps.version.outputs.app_version }}"
+          body_path: ota-manifest.json
+          make_latest: "true"
+          files: |
+            dist.zip
+            ota-manifest.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

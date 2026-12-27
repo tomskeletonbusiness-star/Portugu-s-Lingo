@@ -6,14 +6,21 @@ on:
     branches:
       - main
       - master
+    paths:
+      - 'capacitor.config.json'
+      - '.github/workflows/build-android-apk.yml'
+      - 'package.json'
+      - 'public/pwa-512x512.png'
 
 jobs:
   build-apk:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (full history for monotonic version)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -30,16 +37,46 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Compute app version
+        id: version
+        run: |
+          COMMIT_COUNT=$(git rev-list --count HEAD)
+          APP_VERSION="2.1.${COMMIT_COUNT}"
+          echo "app_version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${COMMIT_COUNT}" >> "$GITHUB_OUTPUT"
+          echo "Computed APK version: ${APP_VERSION} (versionCode=${COMMIT_COUNT})"
+
       - name: Install web dependencies & build offline bundle
+        env:
+          VITE_GITHUB_REPO: ${{ github.repository }}
+          VITE_APP_VERSION: ${{ steps.version.outputs.app_version }}
+          VITE_OTA_CHANNEL: latest-ota
         run: |
           npm ci || npm install
           npm run build
 
-      - name: Install Capacitor & create Android project
+      - name: Install Capacitor + OTA updater & create Android project
         run: |
-          npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capgo/capacitor-updater@7
           npx cap add android
           npx cap sync android
+
+      - name: Set Android versionCode and versionName
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          VERSION_NAME: ${{ steps.version.outputs.app_version }}
+        run: |
+          GRADLE="android/app/build.gradle"
+          node -e '
+            const fs = require("fs");
+            const file = process.argv[1];
+            const code = process.env.VERSION_CODE;
+            const name = process.env.VERSION_NAME;
+            let content = fs.readFileSync(file, "utf8");
+            content = content.replace(/versionCode\s+\d+/, `versionCode ${code}`);
+            content = content.replace(/versionName\s+"[^"]*"/, `versionName "${name}"`);
+            fs.writeFileSync(file, content, "utf8");
+          ' "$GRADLE"
 
       - name: Configure native Android microphone permissions & WebView permission bridge
         run: |
@@ -132,15 +169,33 @@ jobs:
             done
           fi
 
-      - name: Build Debug APK
+      - name: Build Debug or Signed Release APK
         working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > app/release.keystore
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$(pwd)/app/release.keystore" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+            mkdir -p ../apk-out
+            cp app/build/outputs/apk/release/app-release.apk ../apk-out/portugues-autodidata.apk
+          else
+            ./gradlew assembleDebug --no-daemon
+            mkdir -p ../apk-out
+            cp app/build/outputs/apk/debug/app-debug.apk ../apk-out/portugues-autodidata.apk
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: portugues-autodidata-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: portugues-autodidata-apk
+          path: apk-out/portugues-autodidata.apk
           retention-days: 30

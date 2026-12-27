@@ -12,8 +12,8 @@ import {
   Sparkles,
   WifiOff,
 } from 'lucide-react';
-import { CURRENT_APP_VERSION } from '../storage/migrations';
 import { LocalSyncRegistryEntry, SyncActionType, SyncConnectionStatus, CloudUserSummary } from '../types/sync';
+import { getBuiltAppVersion, getCurrentNativeOtaVersion } from '../utils/otaUpdater';
 import {
   applyAvailableUpdateNow,
   checkForAppUpdateNow,
@@ -83,6 +83,17 @@ export function CloudSyncPanel({
     statusMessage: null,
   }));
   const [manualSyncing, setManualSyncing] = useState(false);
+  const [activeVersion, setActiveVersion] = useState<string>(() => getBuiltAppVersion());
+
+  useEffect(() => {
+    let active = true;
+    void getCurrentNativeOtaVersion().then((v) => {
+      if (active) setActiveVersion(v);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     return subscribePwaUpdateState(setPwaState);
@@ -323,10 +334,10 @@ export function CloudSyncPanel({
             <Sparkles className="w-4 h-4 text-purple-300 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
               <h3 className="text-sm font-semibold text-purple-50">
-                Actualizaciones de contenido y versión (v{CURRENT_APP_VERSION})
+                Actualizaciones de contenido y versión (v{activeVersion})
               </h3>
               <p className="text-xs text-purple-300/85 mt-0.5">
-                Se actualiza automáticamente cuando haya novedades y conexión, sin afectar tu progreso guardado.
+                Se actualiza automáticamente cuando haya novedades y conexión, sin reinstalar ni afectar tu progreso guardado.
               </p>
             </div>
           </div>
