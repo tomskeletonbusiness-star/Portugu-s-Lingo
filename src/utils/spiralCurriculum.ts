@@ -18,8 +18,30 @@ import { createSeededRng, trueShuffle } from './random';
  */
 export function getCategoryCefrLevel(categoryId: string): CefrLevel {
   const a1 = new Set(['saludos', 'cocina', 'cuerpo', 'alimentos', 'bebidas', 'restaurante', 'casa', 'dormitorio']);
-  const a2 = new Set(['rutina', 'adjetivos', 'bano', 'ropa', 'familia', 'relaciones', 'actividades', 'colores', 'numeros']);
-  const b1 = new Set(['transporte', 'ciudad', 'viajes', 'compras', 'tiempo', 'naturaleza', 'animales']);
+  const a2 = new Set([
+    'rutina',
+    'adjetivos',
+    'bano',
+    'ropa',
+    'familia',
+    'relaciones',
+    'actividades',
+    'colores',
+    'numeros',
+    'supermercado',
+    'direcciones',
+  ]);
+  const b1 = new Set([
+    'transporte',
+    'ciudad',
+    'viajes',
+    'compras',
+    'tiempo',
+    'naturaleza',
+    'animales',
+    'social_whatsapp',
+    'farmacia',
+  ]);
   if (a1.has(categoryId)) return 'A1';
   if (a2.has(categoryId)) return 'A2';
   if (b1.has(categoryId)) return 'B1';

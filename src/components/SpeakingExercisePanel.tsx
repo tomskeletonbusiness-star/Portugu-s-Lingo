@@ -45,6 +45,24 @@ interface SpeechRecognitionInstanceLike {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionInstanceLike;
 
+interface AndroidSttBridge {
+  isAvailable: () => boolean;
+  hasMicPermission: () => boolean;
+  startListening: (lang: string, maxResults: number) => boolean;
+  stopListening: () => void;
+  cancel: () => void;
+}
+
+type AndroidSttEventHandler = (type: string, payload: string) => void;
+
+function getNativeAndroidStt(): AndroidSttBridge | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as { AndroidSTT?: AndroidSttBridge };
+  const bridge = win.AndroidSTT;
+  if (!bridge || typeof bridge.startListening !== 'function') return null;
+  return bridge;
+}
+
 function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   if (typeof window === 'undefined') return null;
   const win = window as unknown as {
@@ -68,9 +86,8 @@ interface SpeakingExercisePanelProps {
 
 /**
  * Interactive Duolingo-style Brazilian Portuguese speaking exercise.
- * Evaluates up to 5 Web Speech recognition alternatives word-by-word against
- * the expected sentence using our Sudeste PT-BR phonetic matcher so stray
- * transcription quirks don't unfairly fail accurate speech.
+ * Uses native Android SpeechRecognizer (window.AndroidSTT) inside the APK and
+ * falls back to Web Speech API in desktop/mobile browsers.
  */
 export function SpeakingExercisePanel({
   targetSentence,
@@ -87,9 +104,22 @@ export function SpeakingExercisePanel({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null);
   const latestAlternativesRef = useRef<string[]>([]);
+  const targetSentenceRef = useRef(targetSentence);
+  const onResultChangeRef = useRef(onResultChange);
+  targetSentenceRef.current = targetSentence;
+  onResultChangeRef.current = onResultChange;
 
-  const isSupported = getSpeechRecognitionCtor() !== null;
+  const nativeStt = getNativeAndroidStt();
+  const isSupported = (nativeStt !== null && nativeStt.isAvailable()) || getSpeechRecognitionCtor() !== null;
   const targetTokens = tokenizePortugueseSentence(targetSentence);
+
+  const clearNativeHandler = () => {
+    if (typeof window === 'undefined') return;
+    const win = window as unknown as { __onAndroidSttEvent?: AndroidSttEventHandler };
+    if (win.__onAndroidSttEvent) {
+      delete win.__onAndroidSttEvent;
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -98,6 +128,12 @@ export function SpeakingExercisePanel({
       } catch {
         // ignore cleanup abort errors
       }
+      try {
+        getNativeAndroidStt()?.cancel();
+      } catch {
+        // ignore
+      }
+      clearNativeHandler();
       recognitionRef.current = null;
     };
   }, []);
@@ -109,6 +145,12 @@ export function SpeakingExercisePanel({
     } catch {
       // ignore
     }
+    try {
+      getNativeAndroidStt()?.cancel();
+    } catch {
+      // ignore
+    }
+    clearNativeHandler();
     recognitionRef.current = null;
     setIsListening(false);
     setErrorMsg(null);
@@ -116,6 +158,14 @@ export function SpeakingExercisePanel({
   }, [targetSentence]);
 
   const stopListening = () => {
+    const bridge = getNativeAndroidStt();
+    if (bridge) {
+      try {
+        bridge.stopListening();
+      } catch {
+        // ignore
+      }
+    }
     try {
       recognitionRef.current?.stop();
     } catch {
@@ -134,6 +184,91 @@ export function SpeakingExercisePanel({
       return;
     }
 
+    // Stop any TTS playback before opening the mic so it doesn't hear itself
+    audioEngine.stop();
+
+    // 1) Preferred path inside Capacitor Android APK: zero-dependency native SpeechRecognizer
+    const bridge = getNativeAndroidStt();
+    if (bridge) {
+      if (!bridge.isAvailable()) {
+        setErrorMsg(
+          'Tu dispositivo Android no tiene un servicio de reconocimiento de voz activo (activa Google o Speech Services).'
+        );
+        return;
+      }
+
+      latestAlternativesRef.current = [];
+      onResultChange(null);
+
+      const win = window as unknown as { __onAndroidSttEvent?: AndroidSttEventHandler };
+      win.__onAndroidSttEvent = (type, payload) => {
+        if (type === 'ready') {
+          setIsListening(true);
+          return;
+        }
+        if (type === 'partial' || type === 'final') {
+          let alts: string[] = [];
+          try {
+            const parsed = JSON.parse(payload);
+            if (Array.isArray(parsed)) {
+              alts = parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0);
+            }
+          } catch {
+            if (payload && payload.trim()) alts = [payload.trim()];
+          }
+          if (alts.length > 0) {
+            latestAlternativesRef.current = alts;
+            const evaluated = evaluateSpokenPronunciation({
+              targetSentence: targetSentenceRef.current,
+              alternatives: alts,
+              isFinal: type === 'final',
+            });
+            onResultChangeRef.current(evaluated);
+          }
+          if (type === 'final') {
+            setIsListening(false);
+          }
+          return;
+        }
+        if (type === 'end') {
+          setIsListening(false);
+          if (latestAlternativesRef.current.length > 0) {
+            onResultChangeRef.current(
+              evaluateSpokenPronunciation({
+                targetSentence: targetSentenceRef.current,
+                alternatives: latestAlternativesRef.current,
+                isFinal: true,
+              })
+            );
+          }
+          return;
+        }
+        if (type === 'error') {
+          setIsListening(false);
+          if (payload === 'not-allowed') {
+            setErrorMsg('Activa el permiso del micrófono en Android y vuelve a pulsar para hablar.');
+          } else if (payload === 'no-speech') {
+            setErrorMsg('No se detectó voz. Acércate un poco e intenta decir la frase.');
+          } else if (payload === 'network' || payload === 'service-not-allowed') {
+            setErrorMsg('El reconocimiento de voz requiere conexión o el servicio de voz de Google activo.');
+          } else if (payload === 'busy') {
+            setErrorMsg('El micrófono está ocupado. Espera un segundo e intenta de nuevo.');
+          } else {
+            setErrorMsg('No se pudo escuchar en este momento. Intenta de nuevo o salta este paso.');
+          }
+        }
+      };
+
+      const started = bridge.startListening('pt-BR', 5);
+      if (started) {
+        setIsListening(true);
+      } else {
+        setIsListening(false);
+      }
+      return;
+    }
+
+    // 2) Web browser fallback: Web Speech API
     const Ctor = getSpeechRecognitionCtor();
     const isInIframe = (() => {
       try {
@@ -155,11 +290,7 @@ export function SpeakingExercisePanel({
       return;
     }
 
-    // Stop any TTS playback before opening the mic so it doesn't hear itself
-    audioEngine.stop();
-
-    // Explicitly trigger the browser / Android WebView permission dialog first
-    // (SpeechRecognition alone often fails silently inside iframes without getUserMedia).
+    // Explicitly trigger the browser permission dialog first
     if (navigator.mediaDevices?.getUserMedia) {
       try {
         const probeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -176,7 +307,6 @@ export function SpeakingExercisePanel({
           );
           return;
         }
-        // If no hardware device exists or another transient issue, let SpeechRecognition report cleanly
       }
     }
 
@@ -191,7 +321,6 @@ export function SpeakingExercisePanel({
       const mergedAlts: string[] = [];
       let hasFinal = false;
 
-      // Collect the best alternative slots across all result chunks
       const maxSlots = 5;
       for (let slot = 0; slot < maxSlots; slot += 1) {
         const parts: string[] = [];
@@ -215,7 +344,6 @@ export function SpeakingExercisePanel({
       });
       onResultChange(evaluated);
 
-      // Auto-stop right after the full sentence is cleanly pronounced
       if (evaluated.scorePercent >= 90 && hasFinal) {
         try {
           rec.stop();

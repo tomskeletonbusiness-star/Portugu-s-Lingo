@@ -4,6 +4,7 @@ import { CATEGORIES_PART_2 } from './categoriesPart2';
 import { CATEGORIES_PART_3 } from './categoriesPart3';
 import { CATEGORIES_PART_4 } from './categoriesPart4';
 import { CATEGORIES_PART_5 } from './categoriesPart5';
+import { CATEGORIES_PART_6 } from './categoriesPart6';
 
 const VISUAL_KEY_MAP: Record<string, VisualIconKey> = {
   cocina_ut_1: 'knife',
@@ -161,6 +162,7 @@ const RAW_CATEGORIES: ThematicCategory[] = [
   CATEGORIES_PART_5[3], // adjetivos
   ...CATEGORIES_PART_2, // animales .. actividades
   ...CATEGORIES_PART_4, // viajes, compras, conectores, cultura
+  ...CATEGORIES_PART_6, // supermercado, direcciones, social_whatsapp, farmacia, opiniones_planes, brasil_real
 ];
 
 export const THEMATIC_CATEGORIES: ThematicCategory[] = RAW_CATEGORIES.map((cat) => ({
