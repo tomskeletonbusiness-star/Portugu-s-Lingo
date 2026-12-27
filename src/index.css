@@ -378,16 +378,8 @@ html[data-reduced-motion="true"] .glass-interactive:active {
   padding-top: env(safe-area-inset-top, 0px);
 }
 
-html.capacitor-native .pt-safe {
-  padding-top: max(env(safe-area-inset-top, 0px), 34px);
-}
-
-html.capacitor-native .pt-safe-lesson {
-  padding-top: max(env(safe-area-inset-top, 0px), 32px);
-}
-
-html.capacitor-native .pb-safe {
-  padding-bottom: max(env(safe-area-inset-bottom, 0px), 8px);
+.pt-safe-lesson {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 button,

@@ -70,9 +70,12 @@ jobs:
 
       - name: Install Capacitor + OTA updater & create Android project
         run: |
-          npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capgo/capacitor-updater@7
+          npm install --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capgo/capacitor-updater@7
           npx cap add android
           npx cap sync android
+          echo "=== Registered Capacitor plugins ==="
+          cat android/app/src/main/assets/capacitor.plugins.json
+          grep -q "CapacitorUpdater" android/app/src/main/assets/capacitor.plugins.json || { echo "ERROR: CapacitorUpdater was not registered in capacitor.plugins.json!"; exit 1; }
 
       - name: Set Android versionCode and versionName
         env:
@@ -117,19 +120,51 @@ jobs:
 
           import android.Manifest;
           import android.content.pm.PackageManager;
+          import android.graphics.Color;
           import android.os.Bundle;
+          import android.view.View;
+          import android.view.Window;
           import android.webkit.PermissionRequest;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
+          import androidx.core.graphics.Insets;
+          import androidx.core.view.ViewCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
           import com.getcapacitor.BridgeWebChromeClient;
 
           public class MainActivity extends BridgeActivity {
               private static final int MIC_PERMISSION_REQUEST = 1001;
+              private static final int APP_BG_COLOR = Color.parseColor("#0B0C10");
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+
+                  // Keep status bar & navigation bar matte near-black with crisp light icons
+                  Window window = getWindow();
+                  window.setStatusBarColor(APP_BG_COLOR);
+                  window.setNavigationBarColor(APP_BG_COLOR);
+                  WindowInsetsControllerCompat controller = new WindowInsetsControllerCompat(window, window.getDecorView());
+                  controller.setAppearanceLightStatusBars(false);
+                  controller.setAppearanceLightNavigationBars(false);
+
+                  // Prevent Android 15+ edge-to-edge system bars from overlapping the app header/controls
+                  View contentView = findViewById(android.R.id.content);
+                  if (contentView != null) {
+                      contentView.setBackgroundColor(APP_BG_COLOR);
+                      ViewCompat.setOnApplyWindowInsetsListener(contentView, (v, windowInsets) -> {
+                          Insets bars = windowInsets.getInsets(
+                                  WindowInsetsCompat.Type.systemBars()
+                                          | WindowInsetsCompat.Type.displayCutout()
+                                          | WindowInsetsCompat.Type.ime()
+                          );
+                          v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                          return WindowInsetsCompat.CONSUMED;
+                      });
+                      ViewCompat.requestApplyInsets(contentView);
+                  }
 
                   if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                           != PackageManager.PERMISSION_GRANTED) {
@@ -141,6 +176,7 @@ jobs:
                   }
 
                   if (this.bridge != null && this.bridge.getWebView() != null) {
+                      this.bridge.getWebView().setBackgroundColor(APP_BG_COLOR);
                       this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                           @Override
                           public void onPermissionRequest(final PermissionRequest request) {

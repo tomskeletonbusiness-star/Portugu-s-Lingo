@@ -43,7 +43,7 @@ export interface OtaCheckResult {
 }
 
 const DEFAULT_OTA_CHANNEL = 'latest-ota';
-const AUTO_CHECK_COOLDOWN_MS = 15 * 60 * 1000;
+const AUTO_CHECK_COOLDOWN_MS = 60 * 1000;
 
 let stagedBundleId: string | null = null;
 let stagedVersion: string | null = null;
@@ -400,11 +400,14 @@ export async function checkAndStageNativeOtaUpdate(options?: {
       version: manifest.version,
       message: `¡Nueva versión v${manifest.version} lista! Toca "Actualizar ahora" para aplicarla sin reinstalar ni perder tu progreso.`,
     };
-  } catch {
+  } catch (err) {
+    const detail =
+      err instanceof Error ? err.message : typeof err === 'string' ? err : 'error desconocido';
+    const shortDetail = detail.trim().slice(0, 120);
     return {
       status: 'error',
       version: currentVersion,
-      message: `No se pudo comprobar novedades ahora (v${currentVersion}). Tu progreso sigue seguro en el dispositivo.`,
+      message: `No se pudo actualizar ahora (v${currentVersion}): ${shortDetail}. Tu progreso sigue seguro.`,
     };
   }
 }
