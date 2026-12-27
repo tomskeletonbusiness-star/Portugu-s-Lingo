@@ -24,7 +24,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Compute app version
         id: version
@@ -41,7 +40,7 @@ jobs:
           VITE_APP_VERSION: ${{ steps.version.outputs.app_version }}
           VITE_OTA_CHANNEL: latest-ota
         run: |
-          npm ci || npm install
+          npm install --legacy-peer-deps
           npm run build
 
       - name: Package dist.zip & generate OTA manifest
