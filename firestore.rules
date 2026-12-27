@@ -1,0 +1,223 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Auth & Ownership Helpers ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list &&
+        val.size() <= maxItems &&
+        (val.size() == 0 || val[0] is string);
+    }
+
+    function isValidObjectList(val, maxItems) {
+      return val is list &&
+        val.size() <= maxItems &&
+        (val.size() == 0 || val[0] is map);
+    }
+
+    // ---------- Domain Validators ----------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'deviceLabel',
+          'appVersion', 'schemaVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'deviceLabel',
+          'appVersion', 'schemaVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        isValidString(data.email, 3, 254) &&
+        isValidString(data.displayName, 1, 120) &&
+        isValidString(data.deviceLabel, 1, 64) &&
+        isValidString(data.appVersion, 1, 32) &&
+        data.schemaVersion is int &&
+        data.schemaVersion >= 1 &&
+        data.schemaVersion <= 20;
+    }
+
+    function isValidLibraryMap(lib) {
+      return lib is map &&
+        lib.keys().hasAll([
+          'words', 'expressions', 'verbs', 'rules',
+          'pendingCategories', 'pendingWords', 'reducedMotion',
+          'audioSettings', 'masterySettings'
+        ]) &&
+        lib.keys().hasOnly([
+          'words', 'expressions', 'verbs', 'rules',
+          'pendingCategories', 'pendingWords', 'reducedMotion',
+          'audioSettings', 'masterySettings'
+        ]) &&
+        isValidStringList(lib.words, 2000) &&
+        isValidStringList(lib.expressions, 1000) &&
+        isValidStringList(lib.verbs, 500) &&
+        isValidStringList(lib.rules, 500) &&
+        isValidStringList(lib.pendingCategories, 100) &&
+        isValidStringList(lib.pendingWords, 2000) &&
+        lib.reducedMotion is bool &&
+        lib.audioSettings is map &&
+        lib.audioSettings.keys().hasAll([
+          'rate', 'volume', 'preferredVoiceURI', 'autoSpeakOnAnswer', 'smartRepeatMode'
+        ]) &&
+        lib.audioSettings.keys().hasOnly([
+          'rate', 'volume', 'preferredVoiceURI', 'autoSpeakOnAnswer', 'smartRepeatMode'
+        ]) &&
+        lib.audioSettings.rate is number &&
+        lib.audioSettings.volume is number &&
+        isValidString(lib.audioSettings.preferredVoiceURI, 0, 200) &&
+        lib.audioSettings.autoSpeakOnAnswer is bool &&
+        lib.audioSettings.smartRepeatMode is bool &&
+        lib.masterySettings is map &&
+        lib.masterySettings.keys().hasAll([
+          'passThresholdPercent', 'masteryCorrectStreak', 'accentToleranceInManual'
+        ]) &&
+        lib.masterySettings.keys().hasOnly([
+          'passThresholdPercent', 'masteryCorrectStreak', 'accentToleranceInManual'
+        ]) &&
+        lib.masterySettings.passThresholdPercent is int &&
+        lib.masterySettings.masteryCorrectStreak is int &&
+        lib.masterySettings.accentToleranceInManual is bool;
+    }
+
+    function isValidProgressSnapshot(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'schemaVersion', 'appVersion', 'clientUpdatedAt', 'sourceDevice',
+          'library', 'wordProgress', 'completedGrammarIds', 'completedRuleIds',
+          'practicedVerbIds', 'evaluationHistory', 'failedQuestions',
+          'collections', 'notes', 'studyHistory', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'schemaVersion', 'appVersion', 'clientUpdatedAt', 'sourceDevice',
+          'library', 'wordProgress', 'completedGrammarIds', 'completedRuleIds',
+          'practicedVerbIds', 'evaluationHistory', 'failedQuestions',
+          'collections', 'notes', 'studyHistory', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.schemaVersion is int &&
+        data.schemaVersion >= 1 &&
+        data.schemaVersion <= 20 &&
+        isValidString(data.appVersion, 1, 32) &&
+        isValidString(data.clientUpdatedAt, 10, 64) &&
+        isValidString(data.sourceDevice, 1, 64) &&
+        isValidLibraryMap(data.library) &&
+        data.wordProgress is map &&
+        data.wordProgress.size() <= 2000 &&
+        isValidStringList(data.completedGrammarIds, 500) &&
+        isValidStringList(data.completedRuleIds, 500) &&
+        isValidStringList(data.practicedVerbIds, 500) &&
+        isValidObjectList(data.evaluationHistory, 350) &&
+        isValidObjectList(data.failedQuestions, 350) &&
+        isValidObjectList(data.collections, 200) &&
+        data.notes is map &&
+        data.notes.size() <= 1000 &&
+        isValidObjectList(data.studyHistory, 350);
+    }
+
+    function isValidSyncAuditEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'action', 'deviceLabel', 'appVersion', 'summary',
+          'wordsStudiedCount', 'wordsMasteredCount', 'evaluationsCount',
+          'clientTimestamp', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'action', 'deviceLabel', 'appVersion', 'summary',
+          'wordsStudiedCount', 'wordsMasteredCount', 'evaluationsCount',
+          'clientTimestamp', 'createdAt'
+        ]) &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.action in ['cloud_push', 'cloud_merge', 'offline_flushed', 'manual_sync'] &&
+        isValidString(data.deviceLabel, 1, 64) &&
+        isValidString(data.appVersion, 1, 32) &&
+        isValidString(data.summary, 1, 300) &&
+        data.wordsStudiedCount is int &&
+        data.wordsStudiedCount >= 0 &&
+        data.wordsStudiedCount <= 5000 &&
+        data.wordsMasteredCount is int &&
+        data.wordsMasteredCount >= 0 &&
+        data.wordsMasteredCount <= 5000 &&
+        data.evaluationsCount is int &&
+        data.evaluationsCount >= 0 &&
+        data.evaluationsCount <= 5000 &&
+        isValidString(data.clientTimestamp, 10, 64);
+    }
+
+    // ---------- Collections ----------
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(request.resource.data, userId) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isOwner(userId) &&
+        isValidUserProfile(request.resource.data, userId) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'email', 'displayName', 'deviceLabel', 'appVersion', 'schemaVersion', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /progress/{snapshotId} {
+        allow get: if isOwner(userId) && snapshotId == 'main';
+        allow list: if false;
+        allow create: if isOwner(userId) &&
+          snapshotId == 'main' &&
+          isValidProgressSnapshot(request.resource.data, userId) &&
+          request.resource.data.createdAt == request.time &&
+          request.resource.data.updatedAt == request.time;
+        allow update: if isOwner(userId) &&
+          snapshotId == 'main' &&
+          isValidProgressSnapshot(request.resource.data, userId) &&
+          request.resource.data.ownerId == resource.data.ownerId &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.updatedAt == request.time &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'schemaVersion', 'appVersion', 'clientUpdatedAt', 'sourceDevice',
+            'library', 'wordProgress', 'completedGrammarIds', 'completedRuleIds',
+            'practicedVerbIds', 'evaluationHistory', 'failedQuestions',
+            'collections', 'notes', 'studyHistory', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      match /syncLogs/{logId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) &&
+          isValidId(logId) &&
+          isValidSyncAuditEntry(request.resource.data, userId) &&
+          request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

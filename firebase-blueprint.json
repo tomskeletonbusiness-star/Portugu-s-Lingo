@@ -1,0 +1,221 @@
+{
+  "entities": {
+    "UserAccountProfile": {
+      "title": "UserAccountProfile",
+      "description": "Perfil privado de la cuenta del estudiante y último dispositivo conectado.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID del propietario."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Correo electrónico verificado de Google."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nombre visible del estudiante."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "description": "Último dispositivo sincronizado (PC, Teléfono u Offline HTML)."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Versión actual de la aplicación."
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Versión del esquema de base de datos."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Fecha de creación del perfil en servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Última actualización del perfil en servidor."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "deviceLabel",
+        "appVersion",
+        "schemaVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProgressSnapshot": {
+      "title": "ProgressSnapshot",
+      "description": "Estado sincronizado completo del aprendizaje del estudiante (progreso de palabras, gramática, reglas, verbos, evaluaciones, colecciones, notas e historial).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID propietario de esta copia de progreso."
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Versión de esquema de progreso."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Versión de aplicación que generó el snapshot."
+        },
+        "clientUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Marca temporal ISO generada en el cliente antes de sincronizar."
+        },
+        "sourceDevice": {
+          "type": "string",
+          "description": "Dispositivo origen de la última sincronización."
+        },
+        "library": {
+          "type": "object",
+          "description": "Elementos guardados en biblioteca y ajustes personales."
+        },
+        "wordProgress": {
+          "type": "object",
+          "description": "Mapa de progreso de palabras por wordId."
+        },
+        "completedGrammarIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "completedRuleIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "practicedVerbIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "evaluationHistory": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "failedQuestions": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "collections": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "notes": {
+          "type": "object",
+          "description": "Notas personales por palabra."
+        },
+        "studyHistory": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "schemaVersion",
+        "appVersion",
+        "clientUpdatedAt",
+        "sourceDevice",
+        "library",
+        "wordProgress",
+        "completedGrammarIds",
+        "completedRuleIds",
+        "practicedVerbIds",
+        "evaluationHistory",
+        "failedQuestions",
+        "collections",
+        "notes",
+        "studyHistory",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SyncAuditEntry": {
+      "title": "SyncAuditEntry",
+      "description": "Registro inmutable de guardado y sincronización entre PC y Teléfono.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID del propietario del registro."
+        },
+        "action": {
+          "type": "string",
+          "description": "Tipo de evento (cloud_push, cloud_merge, offline_flushed, manual_sync)."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "description": "Etiqueta del dispositivo origen."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Versión de la app durante la sincronización."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Resumen legible del estado guardado."
+        },
+        "wordsStudiedCount": {
+          "type": "integer"
+        },
+        "wordsMasteredCount": {
+          "type": "integer"
+        },
+        "evaluationsCount": {
+          "type": "integer"
+        },
+        "clientTimestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "action",
+        "deviceLabel",
+        "appVersion",
+        "summary",
+        "wordsStudiedCount",
+        "wordsMasteredCount",
+        "evaluationsCount",
+        "clientTimestamp",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccountProfile" },
+      "description": "Perfil privado del estudiante (PII aislada solo al propietario)."
+    },
+    "/users/{userId}/progress/{snapshotId}": {
+      "schema": { "$ref": "#/entities/ProgressSnapshot" },
+      "description": "Documento principal de progreso sincronizado ('main') del estudiante."
+    },
+    "/users/{userId}/syncLogs/{logId}": {
+      "schema": { "$ref": "#/entities/SyncAuditEntry" },
+      "description": "Registro inmutable de eventos de guardado y sincronización entre dispositivos."
+    }
+  }
+}

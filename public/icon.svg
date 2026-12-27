@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="br-green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00AD43" />
+      <stop offset="100%" stop-color="#007E2E" />
+    </linearGradient>
+    <linearGradient id="br-yellow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFE61A" />
+      <stop offset="100%" stop-color="#F7C900" />
+    </linearGradient>
+    <radialGradient id="br-blue" cx="42%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#0D3FA6" />
+      <stop offset="100%" stop-color="#001D5E" />
+    </radialGradient>
+    <linearGradient id="glass-badge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#221242" stop-opacity="0.94" />
+      <stop offset="100%" stop-color="#0F071E" stop-opacity="0.96" />
+    </linearGradient>
+    <clipPath id="sphere-clip">
+      <circle cx="256" cy="256" r="108" />
+    </clipPath>
+    <filter id="badge-shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#080312" flood-opacity="0.55" />
+    </filter>
+  </defs>
+
+  <!-- Brazilian Flag Backdrop -->
+  <rect width="512" height="512" fill="url(#br-green)" />
+
+  <!-- Subtle diagonal sheen on green field -->
+  <path d="M0 0 L512 0 L512 200 C340 240 160 150 0 210 Z" fill="#FFFFFF" opacity="0.06" />
+
+  <!-- Yellow Diamond -->
+  <polygon points="256,56 468,256 256,456 44,256" fill="url(#br-yellow)" />
+
+  <!-- Blue Celestial Sphere -->
+  <circle cx="256" cy="256" r="108" fill="url(#br-blue)" />
+
+  <!-- White Banner Arc & Stars inside Sphere -->
+  <g clip-path="url(#sphere-clip)">
+    <path
+      d="M 132 238 Q 258 192 384 276 L 384 302 Q 258 218 132 264 Z"
+      fill="#FFFFFF"
+      opacity="0.96"
+    />
+    <!-- Crisp Southern Cross / Star Accents -->
+    <circle cx="212" cy="286" r="4.5" fill="#FFFFFF" opacity="0.9" />
+    <circle cx="252" cy="304" r="5" fill="#FFFFFF" opacity="0.95" />
+    <circle cx="236" cy="322" r="4" fill="#FFFFFF" opacity="0.88" />
+    <circle cx="272" cy="322" r="3.8" fill="#FFFFFF" opacity="0.85" />
+    <circle cx="292" cy="296" r="4.2" fill="#FFFFFF" opacity="0.9" />
+    <circle cx="288" cy="210" r="4.5" fill="#FFFFFF" opacity="0.9" />
+  </g>
+
+  <!-- Soft Glass Purple Foreground Emblem ("PT") -->
+  <g filter="url(#badge-shadow)">
+    <rect
+      x="284"
+      y="284"
+      width="184"
+      height="184"
+      rx="46"
+      fill="url(#glass-badge)"
+      stroke="#D8B4FE"
+      stroke-opacity="0.58"
+      stroke-width="5"
+    />
+    <!-- Top glass reflection -->
+    <path
+      d="M 304 294 L 448 294 C 456 294 460 300 460 308 L 460 326 C 410 342 340 330 292 340 L 292 308 C 292 300 296 294 304 294 Z"
+      fill="#FFFFFF"
+      opacity="0.09"
+    />
+    <!-- PT Typography -->
+    <text
+      x="376"
+      y="394"
+      text-anchor="middle"
+      font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+      font-weight="800"
+      font-size="84"
+      letter-spacing="-2"
+      fill="#F5F3FF"
+    >PT</text>
+    <!-- BR subtle accent bar -->
+    <rect x="336" y="416" width="80" height="8" rx="4" fill="#C084FC" />
+  </g>
+</svg>

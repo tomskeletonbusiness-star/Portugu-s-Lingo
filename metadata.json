@@ -1,0 +1,6 @@
+{
+  "name": "Português Autodidata",
+  "description": "Plataforma personal e interactiva para aprender portugués brasileño desde el español a tu propio ritmo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
