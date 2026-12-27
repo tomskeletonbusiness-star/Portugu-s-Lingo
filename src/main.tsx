@@ -19,6 +19,9 @@ import {
 const isNativeApp = isNativeCapacitorApp();
 
 if (isNativeApp) {
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.add('capacitor-native');
+  }
   // Confirm healthy boot immediately so CapacitorUpdater never rolls back
   void notifyNativeAppReady();
   // Remove Workbox SW inside APK so local disk OTA bundles always take precedence

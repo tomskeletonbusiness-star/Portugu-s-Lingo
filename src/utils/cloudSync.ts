@@ -19,6 +19,7 @@ import {
   isFirestorePermissionError,
   OperationType,
 } from '../firebase.ts';
+import { isNativeCapacitorApp } from './otaUpdater.ts';
 import {
   CURRENT_APP_VERSION,
   CURRENT_SCHEMA_VERSION,
@@ -251,14 +252,40 @@ export async function signInWithGoogleSync(): Promise<CloudUserSummary> {
       'El inicio de sesión con Google requiere abrir la aplicación desde el enlace web o App instalada (no desde archivo local).'
     );
   }
-  const cred = await signInWithPopup(auth, googleProvider);
-  const user = cred.user;
-  return {
-    uid: user.uid,
-    email: user.email || '',
-    displayName: user.displayName || user.email?.split('@')[0] || 'Estudiante',
-    emailVerified: Boolean(user.emailVerified),
-  };
+  if (isNativeCapacitorApp()) {
+    throw new Error(
+      'El inicio de sesión con Google no está disponible dentro del APK nativo (Android WebView bloquea ventanas emergentes de Google y "localhost" no está autorizado en Firebase). Tu progreso sigue guardándose 100% localmente en este teléfono sin internet. Para pasarlo entre tu PC y tu teléfono, usa Exportar/Importar copia en Progreso → Configuración.'
+    );
+  }
+  try {
+    const cred = await signInWithPopup(auth, googleProvider);
+    const user = cred.user;
+    return {
+      uid: user.uid,
+      email: user.email || '',
+      displayName: user.displayName || user.email?.split('@')[0] || 'Estudiante',
+      emailVerified: Boolean(user.emailVerified),
+    };
+  } catch (err) {
+    const code = (err as { code?: string })?.code ?? '';
+    const msg = err instanceof Error ? err.message : String(err);
+    if (code === 'auth/unauthorized-domain' || msg.includes('auth/unauthorized-domain')) {
+      throw new Error(
+        'Este dominio no está autorizado en Firebase Auth (auth/unauthorized-domain). Agrégalo en Firebase Console → Authentication → Settings → Authorized domains, o usa el guardado local / copia de respaldo.'
+      );
+    }
+    if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+      throw new Error(
+        'Tu navegador bloqueó la ventana de Google. Permite las ventanas emergentes o abre la app desde Chrome.'
+      );
+    }
+    if (code === 'auth/operation-not-supported-in-this-environment') {
+      throw new Error(
+        'Este entorno no admite ventanas emergentes de Google. Tu progreso se sigue guardando localmente.'
+      );
+    }
+    throw err;
+  }
 }
 
 export async function signOutGoogleSync(): Promise<void> {

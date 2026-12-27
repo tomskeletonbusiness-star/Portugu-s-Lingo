@@ -896,14 +896,14 @@ export default function App() {
         {!isAnyLessonFocus && (
           <header
             data-testid="workspace-header"
-            className={`sticky top-0 z-30 border-b border-white/[0.07] bg-[#0B0C10]/92 backdrop-blur-xl ${
-              isPhoneMode ? 'px-2.5 py-1.5' : 'px-3 sm:px-5 py-2.5 sm:py-3'
+            className={`sticky top-0 z-30 border-b border-white/[0.07] bg-[#0B0C10]/92 backdrop-blur-xl pt-safe ${
+              isPhoneMode ? 'px-2.5 pb-1.5' : 'px-3 sm:px-5 py-2.5 sm:py-3'
             }`}
           >
             <div
               className={`${
                 isCleanStudyHeader ? 'w-full' : 'max-w-6xl mx-auto'
-              } flex items-center gap-2 sm:gap-3.5`}
+              } flex items-center gap-2 sm:gap-3.5 ${isPhoneMode ? 'pt-1.5' : ''}`}
             >
               <button
                 type="button"
@@ -981,8 +981,8 @@ export default function App() {
           className={`flex-1 phone-frame-main ${
             isAnyLessonFocus
               ? isPhoneMode
-                ? 'px-0 py-0'
-                : 'px-4 sm:px-6 py-4 sm:py-6 min-h-screen'
+                ? 'px-0 pb-0 pt-safe-lesson'
+                : 'px-4 sm:px-6 py-4 sm:py-6 min-h-screen pt-safe-lesson'
               : isPhoneMode
                 ? ''
                 : 'px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-24 lg:pb-8'

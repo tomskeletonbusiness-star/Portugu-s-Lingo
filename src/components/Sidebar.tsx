@@ -238,7 +238,7 @@ export function Sidebar({
             onClick={onCloseMobile}
             className="fixed inset-0 bg-black/75 backdrop-blur-sm"
           />
-          <aside className="relative z-10 w-72 max-w-[84vw] h-full bg-[#0E1016] border-r border-white/10 overflow-y-auto">
+          <aside className="relative z-10 w-72 max-w-[84vw] h-full bg-[#0E1016] border-r border-white/10 overflow-y-auto pt-safe pb-safe">
             {navContent}
           </aside>
         </div>
