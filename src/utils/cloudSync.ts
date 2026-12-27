@@ -322,7 +322,7 @@ export async function signInWithGoogleSync(): Promise<CloudUserSummary> {
 
       const res = await socialLogin.login({
         provider: 'google',
-        options: { scopes: ['email', 'profile'] },
+        options: {},
       });
       const idToken = res?.result?.idToken || res?.authentication?.idToken;
       if (!idToken) {
