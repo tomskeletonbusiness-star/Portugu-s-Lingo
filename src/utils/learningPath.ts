@@ -24,6 +24,7 @@ export type PathNodeKind =
   | 'sentences'
   | 'story'
   | 'listening'
+  | 'speaking'
   | 'match_madness'
   | 'checkpoint';
 
@@ -103,6 +104,11 @@ export interface LearningPathNode {
         title: string;
       }
     | {
+        type: 'speaking';
+        categoryId: string;
+        title: string;
+      }
+    | {
         type: 'match_madness';
         categoryId?: string;
         title: string;
@@ -178,18 +184,18 @@ const COURSE_SECTION_BLUEPRINTS: CourseSectionBlueprint[] = [
     number: 1,
     cefrLevel: 'A1',
     title: 'A1 · Primeros pasos',
-    subtitle: 'Base del Sudeste (SP–RJ–MG), vocabulario esencial y estructura de oraciones',
+    subtitle: 'Base del Sudeste (SP–RJ–MG), saludos, vocabulario esencial y estructura de oraciones',
     accentTheme: 'purple',
-    categoryIds: ['cocina', 'cuerpo', 'alimentos', 'bebidas', 'casa', 'dormitorio'],
+    categoryIds: ['saludos', 'cocina', 'alimentos', 'bebidas', 'restaurante', 'cuerpo', 'casa', 'dormitorio'],
   },
   {
     id: 'sec-2',
     number: 2,
     cefrLevel: 'A2',
     title: 'A2 · Vida cotidiana',
-    subtitle: 'Rutina, familia, ropa, pasado reciente y descripciones',
+    subtitle: 'Días, rutina, descripciones, familia, ropa y pasado reciente',
     accentTheme: 'fuchsia',
-    categoryIds: ['bano', 'ropa', 'familia', 'relaciones', 'actividades', 'colores', 'numeros'],
+    categoryIds: ['rutina', 'adjetivos', 'bano', 'ropa', 'familia', 'relaciones', 'actividades', 'colores', 'numeros'],
   },
   {
     id: 'sec-3',
@@ -391,6 +397,8 @@ function buildCategoryRawNodes(
     includeStoryIndex?: number;
     includeMatchMadness?: boolean;
     includeListening?: boolean;
+    includeSpeaking?: boolean;
+    interleaveActivities?: boolean;
     dynamicProgress?: DynamicActivityProgress;
     ruleHintTitle?: string;
     verbHintTitle?: string;
@@ -398,8 +406,9 @@ function buildCategoryRawNodes(
 ): Omit<LearningPathNode, 'status'>[] {
   const unitId = options?.unitId ?? category.id;
   const dyn = options?.dynamicProgress;
-  const rawNodes: Omit<LearningPathNode, 'status'>[] = [];
-  let nodeOrder = 0;
+  const vocabNodes: Omit<LearningPathNode, 'status'>[] = [];
+  const activityNodes: Omit<LearningPathNode, 'status'>[] = [];
+  let tempOrder = 0;
 
   for (const sub of category.subsections) {
     const chunks = chunkItemsIntoSteps(sub.items, chunkSize);
@@ -407,14 +416,14 @@ function buildCategoryRawNodes(
       const stats = summarizeChunkProgress(chunk, db);
       const stepLabel =
         chunks.length > 1 ? `${sub.title} · Parte ${chunkIdx + 1}` : sub.title;
-      rawNodes.push({
+      vocabNodes.push({
         id: `${category.id}-sub-${sub.code}-step-${chunkIdx + 1}`,
         unitId,
-        order: nodeOrder,
+        order: tempOrder,
         title: stepLabel,
-        subtitle: `${chunk.length} palabras · 2–3 min`,
-        kind: nodeOrder === 0 ? 'vocab' : 'practice',
-        curveOffset: getWindingOffset(nodeOrder),
+        subtitle: `${chunk.length} palabras · 3–4 min`,
+        kind: tempOrder === 0 ? 'vocab' : 'practice',
+        curveOffset: getWindingOffset(tempOrder),
         itemIds: chunk.map((w) => w.id),
         previewWords: chunk.slice(0, 4).map((w) => ({
           id: w.id,
@@ -429,7 +438,36 @@ function buildCategoryRawNodes(
           title: `${category.name} · ${stepLabel}`,
         },
       });
-      nodeOrder += 1;
+      tempOrder += 1;
+    });
+  }
+
+  // Dedicated speaking/pronunciation island inside the unit
+  if (options?.includeSpeaking) {
+    const done = db.evaluationHistory.some(
+      (ev) =>
+        ev.scopeType === 'category' &&
+        ev.scopeId === category.id &&
+        ev.modality === 'K_speaking' &&
+        ev.passed
+    );
+    activityNodes.push({
+      id: `${category.id}-speaking`,
+      unitId,
+      order: 0,
+      title: 'Habla · Pronunciación',
+      subtitle: 'Práctica vocal palabra por palabra',
+      kind: 'speaking',
+      curveOffset: 0,
+      itemIds: [],
+      completedCount: done ? 1 : 0,
+      totalCount: 1,
+      progressPercent: done ? 100 : 0,
+      launch: {
+        type: 'speaking',
+        categoryId: category.id,
+        title: `Habla · ${category.name}`,
+      },
     });
   }
 
@@ -437,14 +475,14 @@ function buildCategoryRawNodes(
   if (options?.includeStoryIndex !== undefined) {
     const story = getMiniStoryForCategory(category.id, options.includeStoryIndex);
     const done = Boolean(dyn?.completedStoryIds.includes(story.id));
-    rawNodes.push({
+    activityNodes.push({
       id: `${category.id}-story-${story.id}`,
       unitId,
-      order: nodeOrder,
+      order: 0,
       title: `Historia: ${story.title}`,
       subtitle: `${story.ptTitle} · ${story.estimatedMinutes}`,
       kind: 'story',
-      curveOffset: getWindingOffset(nodeOrder),
+      curveOffset: 0,
       itemIds: [story.id],
       completedCount: done ? 1 : 0,
       totalCount: 1,
@@ -455,7 +493,6 @@ function buildCategoryRawNodes(
         title: story.title,
       },
     });
-    nodeOrder += 1;
   }
 
   // Interleave a short audio-only listening challenge
@@ -467,14 +504,14 @@ function buildCategoryRawNodes(
         ev.modality === 'G_audio' &&
         ev.passed
     );
-    rawNodes.push({
+    activityNodes.push({
       id: `${category.id}-listening`,
       unitId,
-      order: nodeOrder,
+      order: 0,
       title: 'Radio · Escucha real',
       subtitle: 'Entrena el oído brasileño',
       kind: 'listening',
-      curveOffset: getWindingOffset(nodeOrder),
+      curveOffset: 0,
       itemIds: [],
       completedCount: done ? 1 : 0,
       totalCount: 1,
@@ -485,21 +522,20 @@ function buildCategoryRawNodes(
         title: `Escucha · ${category.name}`,
       },
     });
-    nodeOrder += 1;
   }
 
   // Interleave a short rule node inside the unit when requested in the full course
   if (options?.includeRuleEveryIndex !== undefined) {
     const rule = COMPARISON_RULES[options.includeRuleEveryIndex % COMPARISON_RULES.length];
     const done = db.completedRuleIds.includes(rule.id);
-    rawNodes.push({
+    activityNodes.push({
       id: `${category.id}-rule-${rule.id}`,
       unitId,
-      order: nodeOrder,
+      order: 0,
       title: options.ruleHintTitle ?? 'Regla ES → PT',
       subtitle: rule.title,
       kind: 'rules',
-      curveOffset: getWindingOffset(nodeOrder),
+      curveOffset: 0,
       itemIds: [rule.id],
       previewWords: rule.examples?.slice(0, 2).map((ex, i) => ({
         id: `${rule.id}-ex-${i}`,
@@ -515,21 +551,20 @@ function buildCategoryRawNodes(
         title: `Regla ES → PT · ${rule.title}`,
       },
     });
-    nodeOrder += 1;
   }
 
   // Interleave a short verb conjugation node inside the unit when requested in the full course
   if (options?.includeVerbEveryIndex !== undefined) {
     const verb = VERBS_DATA[options.includeVerbEveryIndex % VERBS_DATA.length];
     const done = db.practicedVerbIds.includes(verb.id);
-    rawNodes.push({
+    activityNodes.push({
       id: `${category.id}-verb-${verb.id}`,
       unitId,
-      order: nodeOrder,
+      order: 0,
       title: options.verbHintTitle ?? `Verbo: ${verb.infinitive}`,
       subtitle: `${verb.es} · conjugación`,
       kind: 'verbs',
-      curveOffset: getWindingOffset(nodeOrder),
+      curveOffset: 0,
       itemIds: [verb.id],
       previewWords: [
         {
@@ -547,21 +582,20 @@ function buildCategoryRawNodes(
         title: `Verbos · ${verb.infinitive} (${verb.es})`,
       },
     });
-    nodeOrder += 1;
   }
 
   // Interleave a fast-paced timed Match Madness node
   if (options?.includeMatchMadness) {
     const nodeId = `${category.id}-match-madness`;
     const done = Boolean(dyn?.completedMatchNodeIds.includes(nodeId));
-    rawNodes.push({
+    activityNodes.push({
       id: nodeId,
       unitId,
-      order: nodeOrder,
+      order: 0,
       title: 'Parejas rápidas',
       subtitle: 'Reto contrarreloj · 60 s',
       kind: 'match_madness',
-      curveOffset: getWindingOffset(nodeOrder),
+      curveOffset: 0,
       itemIds: [],
       completedCount: done ? 1 : 0,
       totalCount: 1,
@@ -572,21 +606,20 @@ function buildCategoryRawNodes(
         title: `Parejas rápidas · ${category.name}`,
       },
     });
-    nodeOrder += 1;
   }
 
-  // Add a bite-sized sentence construction milestone for this category
+  // Add a sentence construction milestone for this category
   const allCatWords = category.subsections.flatMap((s) => s.items);
   const catProg = computeCategoryProgress(category, db);
   const sentencesThreshold = Math.min(18, Math.ceil(allCatWords.length * 0.5));
-  rawNodes.push({
+  const sentencesNode: Omit<LearningPathNode, 'status'> = {
     id: `${category.id}-sentences`,
     unitId,
-    order: nodeOrder,
+    order: 0,
     title: 'Frases en contexto',
     subtitle: 'Ordena oraciones reales',
     kind: 'sentences',
-    curveOffset: getWindingOffset(nodeOrder),
+    curveOffset: 0,
     itemIds: [],
     completedCount: catProg.studiedCount >= sentencesThreshold ? 1 : 0,
     totalCount: 1,
@@ -596,21 +629,20 @@ function buildCategoryRawNodes(
       categoryId: category.id,
       title: `Oraciones · ${category.name}`,
     },
-  });
-  nodeOrder += 1;
+  };
 
-  // Final unit checkpoint
+  // Final unit checkpoint chest
   const passedCheckpoint = db.evaluationHistory.some(
     (ev) => ev.scopeType === 'category' && ev.scopeId === category.id && ev.passed
   );
-  rawNodes.push({
+  const checkpointNode: Omit<LearningPathNode, 'status'> = {
     id: `${category.id}-checkpoint`,
     unitId,
-    order: nodeOrder,
+    order: 0,
     title: `Cofre de ${category.name}`,
-    subtitle: 'Desafío corto mixto',
+    subtitle: 'Desafío mixto de 14 retos',
     kind: 'checkpoint',
-    curveOffset: getWindingOffset(nodeOrder),
+    curveOffset: 0,
     itemIds: allCatWords.map((w) => w.id),
     completedCount: passedCheckpoint ? 1 : 0,
     totalCount: 1,
@@ -620,9 +652,35 @@ function buildCategoryRawNodes(
       categoryId: category.id,
       title: `Cofre final · ${category.name}`,
     },
-  });
+  };
 
-  return rawNodes;
+  // Interleave vocab islands and activity islands Duolingo-style from top to bottom!
+  const assembled: Omit<LearningPathNode, 'status'>[] = [];
+  if (options?.interleaveActivities && vocabNodes.length > 0 && activityNodes.length > 0) {
+    // Always open Unit with the first vocab stepping stone
+    assembled.push(vocabNodes[0]);
+    let vIdx = 1;
+    let aIdx = 0;
+    while (vIdx < vocabNodes.length || aIdx < activityNodes.length) {
+      if (vIdx < vocabNodes.length) {
+        assembled.push(vocabNodes[vIdx]);
+        vIdx += 1;
+      }
+      if (aIdx < activityNodes.length) {
+        assembled.push(activityNodes[aIdx]);
+        aIdx += 1;
+      }
+    }
+  } else {
+    assembled.push(...vocabNodes, ...activityNodes);
+  }
+  assembled.push(sentencesNode, checkpointNode);
+
+  return assembled.map((node, idx) => ({
+    ...node,
+    order: idx,
+    curveOffset: getWindingOffset(idx),
+  }));
 }
 
 /**
@@ -1128,21 +1186,24 @@ export function buildFullCoursePath(
       globalUnitNumber += 1;
 
       const accentTheme = UNIT_ACCENT_SEQUENCE[(unitNumber - 1) % UNIT_ACCENT_SEQUENCE.length];
-      const includeRule = unitNumber % 2 === 1 ? ruleCounter++ : undefined;
-      const includeVerb = unitNumber % 2 === 0 ? verbCounter++ : undefined;
-      const includeStory = unitNumber % 2 === 1 ? storyCounter++ : undefined;
-      const includeMatch = unitNumber % 2 === 0 || unitNumber === 1;
-      const includeListening = unitNumber % 3 === 1 || unitNumber === 2;
+      const includeRule = ruleCounter++;
+      const includeVerb = verbCounter++;
+      const includeStory = storyCounter++;
+      const includeMatch = true;
+      const includeListening = true;
+      const includeSpeaking = true;
 
       const allCatWords = cat.subsections.flatMap((s) => s.items);
       const catProg = computeCategoryProgress(cat, db);
-      const rawNodes = buildCategoryRawNodes(cat, db, 6, {
+      const rawNodes = buildCategoryRawNodes(cat, db, 4, {
         unitId: cat.id,
         includeRuleEveryIndex: includeRule,
         includeVerbEveryIndex: includeVerb,
         includeStoryIndex: includeStory,
         includeMatchMadness: includeMatch,
         includeListening,
+        includeSpeaking,
+        interleaveActivities: true,
         dynamicProgress,
       });
 
@@ -1315,6 +1376,35 @@ export function generateListeningLessonQuestions(params: {
 }
 
 /**
+ * Generates a dedicated speaking/pronunciation lesson inside the path using
+ * K_speaking word-by-word Sudeste Brazilian Portuguese phonetic matching.
+ */
+export function generateSpeakingLessonQuestions(params: {
+  categoryId?: string;
+  db: AppProgressDatabase;
+  seed?: number;
+}): { title: string; questions: EvaluationQuestion[] } {
+  const category = params.categoryId
+    ? getCategoryById(params.categoryId) ?? THEMATIC_CATEGORIES[0]
+    : THEMATIC_CATEGORIES[0];
+
+  const res = generateEvaluationQuestions({
+    scopeType: 'category',
+    scopeId: category.id,
+    modality: 'K_speaking',
+    difficulty: 'mixto',
+    questionCount: 10,
+    wordProgress: params.db.wordProgress,
+    seed: params.seed,
+  });
+
+  return {
+    title: `Habla · Pronunciación (${category.name})`,
+    questions: res.questions,
+  };
+}
+
+/**
  * Builds a single compact Home unit summary (retained for backward compatibility
  * with focused tests/helpers).
  */
@@ -1461,6 +1551,14 @@ export function generateNodeMiniLessonQuestions(params: {
 
   if (node.launch.type === 'listening') {
     return generateListeningLessonQuestions({
+      categoryId: node.launch.categoryId,
+      db,
+      seed,
+    });
+  }
+
+  if (node.launch.type === 'speaking') {
+    return generateSpeakingLessonQuestions({
       categoryId: node.launch.categoryId,
       db,
       seed,

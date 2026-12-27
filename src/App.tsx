@@ -68,6 +68,7 @@ import {
   buildFullCoursePath,
   generateListeningLessonQuestions,
   generateNodeMiniLessonQuestions,
+  generateSpeakingLessonQuestions,
   getNextNodeInCourse,
 } from './utils/learningPath';
 import { generateSpiralReviewLesson } from './utils/spiralCurriculum';
@@ -670,6 +671,28 @@ export default function App() {
         returnTo,
         customQuestions: listenLesson.questions,
         customTitle: listenLesson.title,
+        nextStepLabel: nextNode ? `Siguiente: ${nextNode.title}` : undefined,
+        onContinueNextStep: nextNode ? () => handleStartPathNode(nextNode) : undefined,
+      });
+      setActiveSection('evaluaciones');
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return;
+    }
+
+    if (node.launch.type === 'speaking') {
+      const speakLesson = generateSpeakingLessonQuestions({
+        categoryId: node.launch.categoryId,
+        db: currentDb,
+      });
+      activeRefreshNodeIdRef.current = node.isDailyRefresh ? node.id : null;
+      setEvalLaunch({
+        scopeType: 'category',
+        scopeId: node.launch.categoryId,
+        modality: 'K_speaking',
+        nonce: Date.now(),
+        returnTo,
+        customQuestions: speakLesson.questions,
+        customTitle: speakLesson.title,
         nextStepLabel: nextNode ? `Siguiente: ${nextNode.title}` : undefined,
         onContinueNextStep: nextNode ? () => handleStartPathNode(nextNode) : undefined,
       });

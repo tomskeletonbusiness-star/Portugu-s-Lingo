@@ -3,6 +3,7 @@ import { CATEGORIES_PART_1 } from './categoriesPart1';
 import { CATEGORIES_PART_2 } from './categoriesPart2';
 import { CATEGORIES_PART_3 } from './categoriesPart3';
 import { CATEGORIES_PART_4 } from './categoriesPart4';
+import { CATEGORIES_PART_5 } from './categoriesPart5';
 
 const VISUAL_KEY_MAP: Record<string, VisualIconKey> = {
   cocina_ut_1: 'knife',
@@ -149,11 +150,15 @@ const VISUAL_KEY_MAP: Record<string, VisualIconKey> = {
 };
 
 const RAW_CATEGORIES: ThematicCategory[] = [
+  CATEGORIES_PART_5[0], // saludos (Unidad 1 estilo Duolingo)
   ...CATEGORIES_PART_1.slice(0, 3), // cocina, cuerpo, alimentos
   CATEGORIES_PART_3[0], // bebidas
+  CATEGORIES_PART_5[1], // restaurante
   CATEGORIES_PART_1[3], // casa
   CATEGORIES_PART_3[1], // dormitorio
   ...CATEGORIES_PART_1.slice(4), // bano, ropa, familia, relaciones, transporte, ciudad, naturaleza
+  CATEGORIES_PART_5[2], // rutina
+  CATEGORIES_PART_5[3], // adjetivos
   ...CATEGORIES_PART_2, // animales .. actividades
   ...CATEGORIES_PART_4, // viajes, compras, conectores, cultura
 ];

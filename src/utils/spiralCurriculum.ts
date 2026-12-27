@@ -17,8 +17,8 @@ import { createSeededRng, trueShuffle } from './random';
  * position inside the A1 → C1 progression.
  */
 export function getCategoryCefrLevel(categoryId: string): CefrLevel {
-  const a1 = new Set(['cocina', 'cuerpo', 'alimentos', 'bebidas', 'casa', 'dormitorio']);
-  const a2 = new Set(['bano', 'ropa', 'familia', 'relaciones', 'actividades', 'colores', 'numeros']);
+  const a1 = new Set(['saludos', 'cocina', 'cuerpo', 'alimentos', 'bebidas', 'restaurante', 'casa', 'dormitorio']);
+  const a2 = new Set(['rutina', 'adjetivos', 'bano', 'ropa', 'familia', 'relaciones', 'actividades', 'colores', 'numeros']);
   const b1 = new Set(['transporte', 'ciudad', 'viajes', 'compras', 'tiempo', 'naturaleza', 'animales']);
   if (a1.has(categoryId)) return 'A1';
   if (a2.has(categoryId)) return 'A2';

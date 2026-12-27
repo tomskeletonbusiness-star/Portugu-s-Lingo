@@ -1,0 +1,146 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install web dependencies & build offline bundle
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: Install Capacitor & create Android project
+        run: |
+          npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure native Android microphone permissions & WebView permission bridge
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          node -e '
+            const fs = require("fs");
+            const path = process.argv[1];
+            let xml = fs.readFileSync(path, "utf8");
+            const perms = [
+              "<uses-permission android:name=\"android.permission.INTERNET\" />",
+              "<uses-permission android:name=\"android.permission.RECORD_AUDIO\" />",
+              "<uses-permission android:name=\"android.permission.MODIFY_AUDIO_SETTINGS\" />"
+            ];
+            for (const p of perms) {
+              if (!xml.includes(p)) {
+                xml = xml.replace("<application", `    ${p}\n\n    <application`);
+              }
+            }
+            fs.writeFileSync(path, xml, "utf8");
+          ' "$MANIFEST"
+
+          MAIN_JAVA="android/app/src/main/java/com/portugues/autodidata/MainActivity.java"
+          cat > "$MAIN_JAVA" <<'EOF'
+          package com.portugues.autodidata;
+
+          import android.Manifest;
+          import android.content.pm.PackageManager;
+          import android.os.Bundle;
+          import android.webkit.PermissionRequest;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
+          import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.BridgeWebChromeClient;
+
+          public class MainActivity extends BridgeActivity {
+              private static final int MIC_PERMISSION_REQUEST = 1001;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                          != PackageManager.PERMISSION_GRANTED) {
+                      ActivityCompat.requestPermissions(
+                              this,
+                              new String[]{Manifest.permission.RECORD_AUDIO},
+                              MIC_PERMISSION_REQUEST
+                      );
+                  }
+
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+                          @Override
+                          public void onPermissionRequest(final PermissionRequest request) {
+                              runOnUiThread(() -> {
+                                  for (String res : request.getResources()) {
+                                      if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                                          if (ContextCompat.checkSelfPermission(MainActivity.this, Manifest.permission.RECORD_AUDIO)
+                                                  == PackageManager.PERMISSION_GRANTED) {
+                                              request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                                          } else {
+                                              ActivityCompat.requestPermissions(
+                                                      MainActivity.this,
+                                                      new String[]{Manifest.permission.RECORD_AUDIO},
+                                                      MIC_PERMISSION_REQUEST
+                                              );
+                                              request.deny();
+                                          }
+                                          return;
+                                      }
+                                  }
+                                  request.deny();
+                              });
+                          }
+                      });
+                  }
+              }
+          }
+          EOF
+
+      - name: Apply app icon to Android mipmaps (if present)
+        run: |
+          if [ -f "public/pwa-512x512.png" ]; then
+            for dir in android/app/src/main/res/mipmap-*dpi; do
+              if [ -d "$dir" ]; then
+                cp public/pwa-512x512.png "$dir/ic_launcher.png"
+                cp public/pwa-512x512.png "$dir/ic_launcher_round.png"
+                cp public/pwa-512x512.png "$dir/ic_launcher_foreground.png"
+              fi
+            done
+          fi
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: portugues-autodidata-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

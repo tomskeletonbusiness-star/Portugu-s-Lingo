@@ -702,7 +702,7 @@ export function FullCoursePath({
                   Curso de português
                 </h2>
                 <p className="text-[11px] text-slate-400 truncate">
-                  Base Sudeste (SP–RJ–MG) · ruta vertical A1–C1
+                  Base Sudeste (SP–RJ–MG) · {allUnits.length} unidades · {allUnits.reduce((s, u) => s + u.nodes.length, 0)} islas · arriba → abajo
                 </p>
               </div>
               <div className="w-10 shrink-0" aria-hidden="true" />

@@ -124,7 +124,7 @@ export function SpeakingExercisePanel({
     setIsListening(false);
   };
 
-  const handleToggleMic = () => {
+  const handleToggleMic = async () => {
     if (disabled) return;
     playTapHaptic();
     setErrorMsg(null);
@@ -135,15 +135,50 @@ export function SpeakingExercisePanel({
     }
 
     const Ctor = getSpeechRecognitionCtor();
+    const isInIframe = (() => {
+      try {
+        return window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
+    const isBrave =
+      typeof navigator !== 'undefined' &&
+      Boolean((navigator as unknown as { brave?: unknown }).brave);
+
     if (!Ctor) {
       setErrorMsg(
-        'Tu navegador no incluye reconocimiento de voz. Usa Chrome/Edge o pulsa "No puedo hablar ahora".'
+        isBrave
+          ? 'Brave bloquea el reconocimiento de voz. Abre el enlace en Chrome o instala el APK nativo de Android.'
+          : 'Tu navegador no incluye reconocimiento de voz. Usa Chrome/Edge o instala el APK nativo de Android.'
       );
       return;
     }
 
     // Stop any TTS playback before opening the mic so it doesn't hear itself
     audioEngine.stop();
+
+    // Explicitly trigger the browser / Android WebView permission dialog first
+    // (SpeechRecognition alone often fails silently inside iframes without getUserMedia).
+    if (navigator.mediaDevices?.getUserMedia) {
+      try {
+        const probeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        probeStream.getTracks().forEach((track) => track.stop());
+      } catch (err) {
+        const errName = (err as { name?: string })?.name ?? '';
+        if (errName === 'NotAllowedError' || errName === 'SecurityError') {
+          setErrorMsg(
+            isInIframe
+              ? 'La vista previa de AI Studio (o Brave) bloqueó el micrófono. Abre la URL compartida directamente en Chrome o instala el APK independiente de Android.'
+              : isBrave
+                ? 'Brave bloqueó el permiso del micrófono. Revisa el ícono del candado en la barra de direcciones o usa Chrome / el APK de Android.'
+                : 'Activa el permiso del micrófono en los ajustes de tu navegador o de Android para practicar hablando.'
+          );
+          return;
+        }
+        // If no hardware device exists or another transient issue, let SpeechRecognition report cleanly
+      }
+    }
 
     const rec = new Ctor();
     rec.lang = 'pt-BR';
@@ -193,7 +228,19 @@ export function SpeakingExercisePanel({
     rec.onerror = (ev) => {
       setIsListening(false);
       if (ev.error === 'not-allowed' || ev.error === 'permission-denied') {
-        setErrorMsg('Activa el permiso del micrófono en tu navegador para practicar hablando.');
+        setErrorMsg(
+          isInIframe
+            ? 'La vista previa de AI Studio (o Brave) bloqueó el micrófono. Abre la URL compartida directamente en Chrome o instala el APK independiente de Android.'
+            : isBrave
+              ? 'Brave bloquea el servicio de voz o el permiso. Prueba abrir la app en Chrome o instala el APK de Android.'
+              : 'Activa el permiso del micrófono en tu navegador para practicar hablando.'
+        );
+      } else if (ev.error === 'service-not-allowed' || ev.error === 'network') {
+        setErrorMsg(
+          isBrave
+            ? 'Brave bloquea el motor de voz en la nube. Usa Chrome o instala el APK de Android.'
+            : 'El reconocimiento de voz requiere conexión o servicio de voz activo en Android.'
+        );
       } else if (ev.error === 'no-speech') {
         setErrorMsg('No se detectó voz. Acércate un poco e intenta decir la frase.');
       } else if (ev.error !== 'aborted') {

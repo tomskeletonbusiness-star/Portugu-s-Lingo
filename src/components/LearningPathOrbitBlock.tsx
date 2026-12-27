@@ -9,6 +9,7 @@ import {
   Headphones,
   Languages,
   MessageSquareText,
+  Mic,
   Play,
   Sparkles,
   Trophy,
@@ -112,6 +113,8 @@ export function getNodeIcon(kind: PathNodeKind) {
       return BookMarked;
     case 'listening':
       return Headphones;
+    case 'speaking':
+      return Mic;
     case 'match_madness':
       return Zap;
     case 'checkpoint':
@@ -137,6 +140,8 @@ function getKindLabel(kind: PathNodeKind): string {
       return 'Diálogo · Historia';
     case 'listening':
       return 'Escucha real';
+    case 'speaking':
+      return 'Habla y pronunciación';
     case 'match_madness':
       return 'Parejas rápidas';
     case 'checkpoint':
@@ -152,6 +157,8 @@ function getStepSubtitle(node: LearningPathNode): string {
       return 'Estructura y contraste';
     case 'listening':
       return 'Entrena el oído';
+    case 'speaking':
+      return 'Pronunciación guiada';
     case 'match_madness':
       return 'Reto ágil · 60 s';
     case 'sentences':
@@ -169,7 +176,7 @@ function preventOrphanPartNumber(title: string): string {
   return title.replace(/\bParte\s+(\d+)\b/g, 'Parte\u00A0$1');
 }
 
-const CURVE_AMPLITUDE_PCT = 19; // ±19% of track width so every caption stays comfortably inside view
+const CURVE_AMPLITUDE_PCT = 23; // Sweeping Duolingo S-curve while keeping captions comfortably inside view
 
 interface VerticalNodeRowProps {
   node: LearningPathNode;
@@ -200,6 +207,7 @@ function VerticalNodeRow({
   const isCompleted = node.status === 'completed';
   const isActive = node.status === 'active';
   const isCheckpoint = node.kind === 'checkpoint';
+  const isSpeaking = node.kind === 'speaking';
 
   const ringCircumference = 2 * Math.PI * 42;
   const ringOffset =
@@ -210,28 +218,30 @@ function VerticalNodeRow({
     : isActive
       ? palette.activeNode
       : isCheckpoint
-        ? 'bg-[#1D212B] border border-white/14 border-b-[6px] border-b-[#0D0F14] text-amber-300/90 hover:bg-[#252A36] hover:text-amber-200'
-        : 'bg-[#1C2029] border border-white/[0.08] border-b-[6px] border-b-[#0D0F14] text-slate-400 hover:bg-[#242936] hover:text-slate-200';
+        ? 'bg-[#1D212B] border border-amber-400/35 border-b-[6px] border-b-[#0D0F14] text-amber-300 hover:bg-[#252A36] hover:text-amber-200 shadow-[0_8px_22px_-8px_rgba(245,158,11,0.35)]'
+        : isSpeaking
+          ? 'bg-[#1A1D29] border border-violet-400/25 border-b-[6px] border-b-[#0D0F14] text-violet-300 hover:bg-[#232738] hover:text-violet-200'
+          : 'bg-[#1C2029] border border-white/[0.1] border-b-[6px] border-b-[#0D0F14] text-slate-300 hover:bg-[#242936] hover:text-white';
 
-  const wrapperSizeClass = isPhoneMode ? 'w-[78px] h-[78px]' : 'w-[88px] h-[88px]';
-  const nodeSizeClass = isPhoneMode ? 'w-[62px] h-[62px]' : 'w-[70px] h-[70px]';
+  const wrapperSizeClass = isPhoneMode ? 'w-[74px] h-[74px]' : 'w-[84px] h-[84px]';
+  const nodeSizeClass = isPhoneMode ? 'w-[58px] h-[58px]' : 'w-[66px] h-[66px]';
   const centerLeftPct = 50 + normalizedX * CURVE_AMPLITUDE_PCT;
 
   // Opposite-side caption anchoring keeps the curved SVG trail unobstructed between circles
   const labelStyle =
     labelSide === 'right'
       ? {
-          left: `calc(${centerLeftPct}% + ${isPhoneMode ? 48 : 54}px)`,
+          left: `calc(${centerLeftPct}% + ${isPhoneMode ? 44 : 52}px)`,
           right: '4px',
         }
       : {
-          right: `calc(${100 - centerLeftPct}% + ${isPhoneMode ? 48 : 54}px)`,
+          right: `calc(${100 - centerLeftPct}% + ${isPhoneMode ? 44 : 52}px)`,
           left: '4px',
         };
 
   return (
     <div
-      className={`relative w-full ${isPhoneMode ? 'h-[82px]' : 'h-[92px]'}`}
+      className={`relative w-full ${isPhoneMode ? 'h-[72px]' : 'h-[78px]'}`}
       data-path-node-id={node.id}
       data-path-node-status={node.status}
       data-vertical-step-index={stepNumber}
@@ -463,11 +473,11 @@ function VerticalPathConnector({
         d={`M ${x1} 0 C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${height}`}
         fill="none"
         stroke={strokeColor}
-        strokeWidth={isCompleted ? 5 : 4}
+        strokeWidth={isCompleted ? 6 : 5}
         strokeLinecap="round"
         strokeDasharray={isActive ? '7 7' : undefined}
         vectorEffect="non-scaling-stroke"
-        opacity={isCompleted ? 0.9 : isActive ? 0.72 : 1}
+        opacity={isCompleted ? 0.92 : isActive ? 0.78 : 1}
       />
     </svg>
   );
@@ -567,7 +577,7 @@ export function LearningPathOrbitBlock({
                   toNormalizedX={nextLayout.normalizedX}
                   fromStatus={node.status}
                   palette={palette}
-                  height={isPhoneMode ? 34 : 40}
+                  height={isPhoneMode ? 22 : 26}
                 />
               )}
             </div>
