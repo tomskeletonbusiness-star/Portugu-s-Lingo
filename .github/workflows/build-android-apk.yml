@@ -125,6 +125,10 @@ jobs:
                 xml = xml.replace("<application", `    ${p}\n\n    <application`);
               }
             }
+            const ttsQuery = `<queries>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE" />\n        </intent>\n    </queries>`;
+            if (!xml.includes("android.intent.action.TTS_SERVICE")) {
+              xml = xml.replace("<application", `    ${ttsQuery}\n\n    <application`);
+            }
             fs.writeFileSync(path, xml, "utf8");
           ' "$MANIFEST"
 
@@ -135,9 +139,13 @@ jobs:
           import android.Manifest;
           import android.content.pm.PackageManager;
           import android.graphics.Color;
+          import android.media.AudioAttributes;
           import android.os.Bundle;
+          import android.speech.tts.TextToSpeech;
+          import android.speech.tts.UtteranceProgressListener;
           import android.view.View;
           import android.view.Window;
+          import android.webkit.JavascriptInterface;
           import android.webkit.PermissionRequest;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
@@ -147,10 +155,19 @@ jobs:
           import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
           import com.getcapacitor.BridgeWebChromeClient;
+          import java.util.Locale;
 
-          public class MainActivity extends BridgeActivity {
+          public class MainActivity extends BridgeActivity implements TextToSpeech.OnInitListener {
               private static final int MIC_PERMISSION_REQUEST = 1001;
               private static final int APP_BG_COLOR = Color.parseColor("#0B0C10");
+
+              private TextToSpeech tts;
+              private boolean ttsReady = false;
+              private boolean ttsHasPt = false;
+              private String pendingText = null;
+              private float pendingRate = 0.95f;
+              private float pendingVolume = 1.0f;
+              private String pendingUtteranceId = null;
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
@@ -180,6 +197,13 @@ jobs:
                       ViewCompat.requestApplyInsets(contentView);
                   }
 
+                  // Initialize native Android TTS engine early so Escuchar / Lento speak offline
+                  try {
+                      tts = new TextToSpeech(this, this);
+                  } catch (Exception ignored) {
+                      tts = null;
+                  }
+
                   if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                           != PackageManager.PERMISSION_GRANTED) {
                       ActivityCompat.requestPermissions(
@@ -191,6 +215,7 @@ jobs:
 
                   if (this.bridge != null && this.bridge.getWebView() != null) {
                       this.bridge.getWebView().setBackgroundColor(APP_BG_COLOR);
+                      this.bridge.getWebView().addJavascriptInterface(new AndroidTtsBridge(), "AndroidTTS");
                       this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                           @Override
                           public void onPermissionRequest(final PermissionRequest request) {
@@ -213,6 +238,160 @@ jobs:
                                   }
                                   request.deny();
                               });
+                          }
+                      });
+                  }
+              }
+
+              @Override
+              public void onInit(int status) {
+                  if (status != TextToSpeech.SUCCESS || tts == null) {
+                      ttsReady = false;
+                      ttsHasPt = false;
+                      if (pendingUtteranceId != null) {
+                          String id = pendingUtteranceId;
+                          pendingUtteranceId = null;
+                          pendingText = null;
+                          emitTtsEvent(id, "error");
+                      }
+                      return;
+                  }
+
+                  try {
+                      AudioAttributes attrs = new AudioAttributes.Builder()
+                              .setUsage(AudioAttributes.USAGE_MEDIA)
+                              .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                              .build();
+                      tts.setAudioAttributes(attrs);
+
+                      int langResult = tts.setLanguage(new Locale("pt", "BR"));
+                      if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                          langResult = tts.setLanguage(new Locale("pt"));
+                      }
+                      ttsHasPt = (langResult != TextToSpeech.LANG_MISSING_DATA && langResult != TextToSpeech.LANG_NOT_SUPPORTED);
+
+                      tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                          @Override
+                          public void onStart(String utteranceId) {
+                              emitTtsEvent(utteranceId, "start");
+                          }
+
+                          @Override
+                          public void onDone(String utteranceId) {
+                              emitTtsEvent(utteranceId, "done");
+                          }
+
+                          @Override
+                          @Deprecated
+                          public void onError(String utteranceId) {
+                              emitTtsEvent(utteranceId, "error");
+                          }
+
+                          @Override
+                          public void onError(String utteranceId, int errorCode) {
+                              emitTtsEvent(utteranceId, "error");
+                          }
+                      });
+
+                      ttsReady = true;
+                      if (pendingText != null && pendingUtteranceId != null) {
+                          String textToSpeak = pendingText;
+                          float rate = pendingRate;
+                          float vol = pendingVolume;
+                          String id = pendingUtteranceId;
+                          pendingText = null;
+                          pendingUtteranceId = null;
+                          speakInternal(textToSpeak, rate, vol, id);
+                      }
+                  } catch (Exception ignored) {
+                      ttsReady = false;
+                  }
+              }
+
+              private void speakInternal(String text, float rate, float volume, String utteranceId) {
+                  if (tts == null || !ttsReady) {
+                      emitTtsEvent(utteranceId, "error");
+                      return;
+                  }
+                  try {
+                      float safeRate = Math.max(0.5f, Math.min(1.6f, rate));
+                      float safeVol = Math.max(0.0f, Math.min(1.0f, volume));
+                      tts.setSpeechRate(safeRate);
+                      Bundle params = new Bundle();
+                      params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, safeVol);
+                      int res = tts.speak(text, TextToSpeech.QUEUE_FLUSH, params, utteranceId);
+                      if (res != TextToSpeech.SUCCESS) {
+                          emitTtsEvent(utteranceId, "error");
+                      }
+                  } catch (Exception ignored) {
+                      emitTtsEvent(utteranceId, "error");
+                  }
+              }
+
+              private void emitTtsEvent(String utteranceId, String event) {
+                  final String safeId = utteranceId == null ? "" : utteranceId.replaceAll("[^a-zA-Z0-9_-]", "");
+                  final String safeEvent = event == null ? "error" : event.replaceAll("[^a-z]", "");
+                  runOnUiThread(() -> {
+                      if (this.bridge != null && this.bridge.getWebView() != null) {
+                          String js = "window.__onAndroidTtsEvent && window.__onAndroidTtsEvent('" + safeId + "','" + safeEvent + "');";
+                          this.bridge.getWebView().evaluateJavascript(js, null);
+                      }
+                  });
+              }
+
+              @Override
+              public void onDestroy() {
+                  if (tts != null) {
+                      try {
+                          tts.stop();
+                          tts.shutdown();
+                      } catch (Exception ignored) {}
+                      tts = null;
+                  }
+                  super.onDestroy();
+              }
+
+              private class AndroidTtsBridge {
+                  @JavascriptInterface
+                  public boolean isReady() {
+                      return ttsReady;
+                  }
+
+                  @JavascriptInterface
+                  public boolean hasPtLanguage() {
+                      return ttsHasPt;
+                  }
+
+                  @JavascriptInterface
+                  public boolean speak(String text, float rate, float volume, String utteranceId) {
+                      if (text == null || text.trim().isEmpty()) return false;
+                      final String safeId = utteranceId == null ? "tts" : utteranceId.replaceAll("[^a-zA-Z0-9_-]", "");
+                      runOnUiThread(() -> {
+                          if (tts == null) {
+                              emitTtsEvent(safeId, "error");
+                              return;
+                          }
+                          if (!ttsReady) {
+                              pendingText = text;
+                              pendingRate = rate;
+                              pendingVolume = volume;
+                              pendingUtteranceId = safeId;
+                              return;
+                          }
+                          speakInternal(text, rate, volume, safeId);
+                      });
+                      return true;
+                  }
+
+                  @JavascriptInterface
+                  public void stop() {
+                      runOnUiThread(() -> {
+                          pendingText = null;
+                          pendingUtteranceId = null;
+                          if (tts != null) {
+                              try {
+                                  tts.stop();
+                              } catch (Exception ignored) {}
                           }
                       });
                   }

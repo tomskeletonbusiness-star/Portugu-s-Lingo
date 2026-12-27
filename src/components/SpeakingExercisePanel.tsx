@@ -333,6 +333,13 @@ export function SpeakingExercisePanel({
           )}
         </div>
 
+        {audioState.lastError && (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 flex items-start gap-2 text-[11px] leading-snug text-amber-200">
+            <AlertCircle className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{audioState.lastError}</span>
+          </div>
+        )}
+
         <p
           className="flex flex-wrap gap-x-2 gap-y-2 text-xl sm:text-2xl font-display font-semibold leading-relaxed"
           data-testid="speaking-target-words"
