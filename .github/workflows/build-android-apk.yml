@@ -68,14 +68,15 @@ jobs:
           npm install --legacy-peer-deps
           npm run build
 
-      - name: Install Capacitor + OTA updater & create Android project
+      - name: Install Capacitor + OTA + Native Google Login & create Android project
         run: |
-          npm install --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capgo/capacitor-updater@7
+          npm install --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capgo/capacitor-updater@7 @capgo/capacitor-social-login@7
           npx cap add android
           npx cap sync android
           echo "=== Registered Capacitor plugins ==="
           cat android/app/src/main/assets/capacitor.plugins.json
           grep -q "CapacitorUpdater" android/app/src/main/assets/capacitor.plugins.json || { echo "ERROR: CapacitorUpdater was not registered in capacitor.plugins.json!"; exit 1; }
+          grep -q "SocialLogin" android/app/src/main/assets/capacitor.plugins.json || { echo "ERROR: SocialLogin was not registered in capacitor.plugins.json!"; exit 1; }
 
       - name: Set Android versionCode and versionName
         env:
@@ -241,6 +242,11 @@ jobs:
             mkdir -p ../apk-out
             cp app/build/outputs/apk/debug/app-debug.apk ../apk-out/portugues-autodidata.apk
           fi
+
+      - name: Print public APK SHA-1 fingerprint (for Firebase Console)
+        run: |
+          echo "=== Copia esta huella SHA-1 en Firebase Console (Android app com.portugues.autodidata) ==="
+          keytool -printcert -jarfile apk-out/portugues-autodidata.apk | grep -E "SHA1:|SHA256:" || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

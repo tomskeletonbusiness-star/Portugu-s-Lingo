@@ -1,4 +1,10 @@
-import { signInWithPopup, signOut } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  signInWithCredential,
+  signInWithPopup,
+  signOut,
+} from 'firebase/auth';
+import firebaseConfig from '../../firebase-applet-config.json';
 import {
   collection,
   doc,
@@ -246,17 +252,106 @@ export function clearPendingOfflineSync(): void {
   }
 }
 
+interface SocialLoginPluginLike {
+  initialize: (options: {
+    google: { webClientId: string; mode?: 'online' | 'offline' };
+  }) => Promise<unknown>;
+  login: (options: {
+    provider: 'google';
+    options?: { scopes?: string[] };
+  }) => Promise<{
+    result?: { idToken?: string | null };
+    authentication?: { idToken?: string | null };
+  }>;
+  logout: (options: { provider: 'google' }) => Promise<unknown>;
+}
+
+let socialLoginInitialized = false;
+
+function getSocialLoginPlugin(): SocialLoginPluginLike | null {
+  if (typeof window === 'undefined') return null;
+  const cap = (window as unknown as {
+    Capacitor?: {
+      Plugins?: Record<string, unknown>;
+      registerPlugin?: (name: string) => unknown;
+    };
+  }).Capacitor;
+  if (!cap) return null;
+
+  const direct = cap.Plugins?.SocialLogin as Partial<SocialLoginPluginLike> | undefined;
+  if (direct && typeof direct.initialize === 'function' && typeof direct.login === 'function') {
+    return direct as SocialLoginPluginLike;
+  }
+
+  if (typeof cap.registerPlugin === 'function') {
+    try {
+      const reg = cap.registerPlugin('SocialLogin') as Partial<SocialLoginPluginLike> | undefined;
+      if (reg && typeof reg.initialize === 'function' && typeof reg.login === 'function') {
+        return reg as SocialLoginPluginLike;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export async function signInWithGoogleSync(): Promise<CloudUserSummary> {
   if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
     throw new Error(
       'El inicio de sesión con Google requiere abrir la aplicación desde el enlace web o App instalada (no desde archivo local).'
     );
   }
+
   if (isNativeCapacitorApp()) {
-    throw new Error(
-      'El inicio de sesión con Google no está disponible dentro del APK nativo (Android WebView bloquea ventanas emergentes de Google y "localhost" no está autorizado en Firebase). Tu progreso sigue guardándose 100% localmente en este teléfono sin internet. Para pasarlo entre tu PC y tu teléfono, usa Exportar/Importar copia en Progreso → Configuración.'
-    );
+    const socialLogin = getSocialLoginPlugin();
+    const webClientId = firebaseConfig.oAuthClientId;
+    if (!socialLogin || !webClientId) {
+      throw new Error(
+        'Falta el módulo nativo de Google Sign-In en este APK. Actualiza al APK más reciente compilado en GitHub Actions.'
+      );
+    }
+
+    try {
+      if (!socialLoginInitialized) {
+        await socialLogin.initialize({
+          google: { webClientId, mode: 'online' },
+        });
+        socialLoginInitialized = true;
+      }
+
+      const res = await socialLogin.login({
+        provider: 'google',
+        options: { scopes: ['email', 'profile'] },
+      });
+      const idToken = res?.result?.idToken || res?.authentication?.idToken;
+      if (!idToken) {
+        throw new Error('Google no devolvió un token de sesión válido.');
+      }
+
+      const credential = GoogleAuthProvider.credential(idToken);
+      const cred = await signInWithCredential(auth, credential);
+      const user = cred.user;
+      return {
+        uid: user.uid,
+        email: user.email || '',
+        displayName: user.displayName || user.email?.split('@')[0] || 'Estudiante',
+        emailVerified: Boolean(user.emailVerified),
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/cancel|dismiss/i.test(msg)) {
+        throw new Error('Inicio de sesión cancelado.');
+      }
+      if (/SHA|developer|10:|GetCredential|not set up|28444|reauth/i.test(msg)) {
+        throw new Error(
+          'Falta registrar la huella SHA-1 de este APK en Firebase Console (athletic-wind-mm2sj → Configuración → Português Autodidata → Agregar huella digital). Puedes copiarla del log de GitHub Actions (Build Android APK).'
+        );
+      }
+      throw new Error(`No se pudo iniciar sesión con Google en el APK: ${msg.slice(0, 140)}`);
+    }
   }
+
   try {
     const cred = await signInWithPopup(auth, googleProvider);
     const user = cred.user;
@@ -289,6 +384,12 @@ export async function signInWithGoogleSync(): Promise<CloudUserSummary> {
 }
 
 export async function signOutGoogleSync(): Promise<void> {
+  if (isNativeCapacitorApp()) {
+    const socialLogin = getSocialLoginPlugin();
+    if (socialLogin) {
+      await socialLogin.logout({ provider: 'google' }).catch(() => {});
+    }
+  }
   await signOut(auth);
 }
 
